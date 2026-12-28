@@ -89,8 +89,14 @@ public sealed partial class MainViewModel
                 TesterAccessStatus=TesterBuildReady?"Tester access active · game ready":"Tester access active · merge required";
             }
             else TesterAccessStatus="No tester access · enter your code in Settings";
+            await RefreshTeamAsync(ct).ConfigureAwait(false);
         }
-        catch {TesterAccessStatus="Tester service unavailable or sign-in required";throw;}
+        catch
+        {
+            SetTeam(false);
+            TesterAccessStatus=IsTestServer?"Test server unavailable or access refused · you can switch back to Normal":"Tester service unavailable or sign-in required";
+            throw;
+        }
         finally {_ui.Post(()=>{RefreshTesterProperties();RefreshFacts();});}
     }
     private Task RedeemTesterCodeAsync()=>RunGuarded("Redeeming tester code",async ct=>

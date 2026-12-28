@@ -23,7 +23,8 @@ public sealed class LauncherConfig
     // An explicit owned override remains available to automated development tests;
     // the installed launcher uses the same settings/session directory as 0.5.3.
     internal static bool HasDevelopmentRoot => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RelayDevelopment.RootVariable));
-    public static string AppDataDir => HasDevelopmentRoot
+    public static string AppDataDir => LauncherEnvironment.IsTestServer ? LauncherEnvironment.TestAppDataDir : NormalAppDataDir;
+    internal static string NormalAppDataDir => HasDevelopmentRoot
         ? Path.Combine(RelayDevelopment.StateRoot,RelayDevelopment.SplitServer ? "split-launcher" : "launcher")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"KPCLauncher");
 
@@ -47,11 +48,33 @@ public sealed class LauncherConfig
         {
             config = new LauncherConfig();
         }
+        if (LauncherEnvironment.IsTestServer)
+            config = WithNormalDownloads(config, Path.Combine(NormalAppDataDir, "preservation-settings.json"), DefaultStorageRoot());
 
         if (string.IsNullOrWhiteSpace(config.StorageRoot))
             config.StorageRoot = DefaultStorageRoot();
 
         return config;
+    }
+
+    /// <summary>Both servers play the same preserved game files (about 55 GB), and the private runtime locks their folder
+    /// for each merge or play. So a TEST profile that is new, or still has the untouched default folder with nothing
+    /// in it, uses the normal profile's folder. A folder somebody chose for TEST, or one with downloads, is kept.</summary>
+    internal static LauncherConfig WithNormalDownloads(LauncherConfig test, string normalSettings, string testDefault)
+    {
+        try
+        {
+            var fresh = string.IsNullOrWhiteSpace(test.StorageRoot);
+            if (!fresh && (!SafePaths.Same(test.StorageRoot, testDefault) || PreservationPipeline.CompletedCount(test) > 0)) return test;
+            if (!File.Exists(normalSettings) ||
+                JsonSerializer.Deserialize<LauncherConfig>(File.ReadAllText(normalSettings)) is not { } normal ||
+                string.IsNullOrWhiteSpace(normal.StorageRoot)) return test;
+            if (fresh || PreservationPipeline.CompletedCount(normal) > 0)
+                test.StorageRoot = normal.StorageRoot;
+            if (fresh && string.IsNullOrWhiteSpace(test.SteamRoot)) test.SteamRoot = normal.SteamRoot;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { }
+        return test;
     }
 
     internal static void RetireLegacyEndpoints(string path)
@@ -83,9 +106,9 @@ public sealed class LauncherConfig
     /// </summary>
     private static string DefaultStorageRoot()
     {
-        if(HasDevelopmentRoot)return Path.Combine(RelayDevelopment.StateRoot,
+        if(HasDevelopmentRoot)return Path.Combine(RelayDevelopment.StateRoot,LauncherEnvironment.IsTestServer ? "test-downloads" :
             RelayDevelopment.SplitServer ? "split-storage" : "downloads");
-        const string folder="KPC Preservation";
+        var folder=LauncherEnvironment.IsTestServer ? "KPC Test Preservation" : "KPC Preservation";
         // Native Steam commonly maps to Wine's Z: (/); do not write at the Linux filesystem root.
         if(SteamInstall.Find() is {IsNativeLinux:false,Root:{Length:>0} steamRoot} && Path.GetPathRoot(steamRoot) is {Length:>0} drive)
             return Path.Combine(drive,folder);
@@ -95,9 +118,13 @@ public sealed class LauncherConfig
     public void Save()
     {
         Directory.CreateDirectory(AppDataDir);
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, new JsonSerializerOptions
+        var text = JsonSerializer.Serialize(this, new JsonSerializerOptions
         {
             WriteIndented = true,
-        }));
+        });
+        // The server switch saves, starts the other launcher and closes. The save on closing must not rewrite the file
+        // while that launcher reads it, so unchanged settings are left alone.
+        if (File.Exists(ConfigPath) && File.ReadAllText(ConfigPath) == text) return;
+        File.WriteAllText(ConfigPath, text);
     }
 }

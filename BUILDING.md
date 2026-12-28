@@ -24,6 +24,46 @@ installation, the browser must open Steam automatically. Complete authorization 
 Valve's page, confirm the account matches, and check cancellation/retry/disconnect.
 A real transfer additionally requires a Steam entitlement and disk space.
 
+## Isolated test server
+
+### The switch in the normal launcher
+
+An account with a **permanent** tester code sees `Server: Normal | Test` in the title bar (Linux: a button under the
+title). A temporary code, or no code, never sees it. The normal server answers who holds a permanent code
+(`GET /auth/player/access`: `playtest` true and tier `team`); the test server checks the code again by itself, so the
+switch grants nothing. Clicking it restarts the launcher on the other server, and the choice is kept for the next
+start (`%LOCALAPPDATA%\KPCLauncher\server-choice.txt`, the word `test`; no file means normal). It is locked while the
+launcher works, which includes the whole time the game runs. On TEST it always shows, so there is a way back.
+
+Each server keeps its own profile and Steam sign-in, so the first switch asks for one Steam confirmation in the browser.
+The preserved downloads are shared: a new TEST profile, or one still on its empty default folder, uses the normal profile's storage folder.
+If the two servers need different merge versions, each switch needs `Rebuild game` first. An installed launcher
+updates itself on both servers. `--test-server` below still works.
+
+Pictures of the window without a sign-in or network: run the `tests/SecurityTests.csproj` program with
+`--server-switch-preview <folder>`.
+
+### A separate test build
+
+Build a separate local executable with `./publish.ps1 -ExecutableOnly -ArtifactDirectory artifacts/test-server`,
+then start it from PowerShell:
+
+```powershell
+& .\artifacts\test-server\publish\KpcLauncher.exe --test-server
+```
+
+The switch selects the fixed pinned operator endpoint `https://178.104.156.210:11209` and labels the window
+`TEST SERVER`. The test server must authorize the account; the switch grants no access by itself. Settings,
+Steam sessions, cached tools, runtime records, logs and game user settings are isolated under
+`%LOCALAPPDATA%\KPCLauncher-Test`. Game storage defaults to `KPC Test Preservation`; the live profile is not
+imported, except for its downloads folder (above). Sign in to Steam in this profile before Play.
+
+The test build uses the same local gameplay ports as live, so close the other KPC game session before switching.
+Omitting the switch selects live. A separate build does not apply launcher updates from the public feed; replace this
+executable when a new test launcher is provided. This command creates no installer or public release.
+The signed private runtime must also support the test endpoint; ordinary runtime/hook updates still come from
+the selected server after authorization.
+
 ## Packaging
 
 Windows:

@@ -9,6 +9,7 @@ internal static class WindowsDesktopUi
 {
     public static void Initialize()
     {
+        DesktopUi.Exit = () => Application.Current.MainWindow?.Close();
         DesktopUi.CheckAccess = () => Application.Current.Dispatcher.CheckAccess();
         DesktopUi.Post = action =>
         {

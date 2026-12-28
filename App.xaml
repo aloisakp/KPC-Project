@@ -235,6 +235,47 @@
             </Setter>
         </Style>
 
+        <!-- Server switch: Normal (unchecked) | Test (checked) -->
+        <Style x:Key="ServerSwitch" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Frame" Background="#0A0C11" BorderBrush="{StaticResource Line}"
+                                BorderThickness="1" CornerRadius="5" Padding="2">
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="NormalPart" CornerRadius="4" Padding="10,3" Background="{StaticResource Accent}">
+                                    <TextBlock x:Name="NormalText" Text="Normal" FontSize="12" Foreground="White"/>
+                                </Border>
+                                <Border x:Name="TestPart" CornerRadius="4" Padding="10,3" Background="Transparent">
+                                    <TextBlock x:Name="TestText" Text="Test" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="NormalPart" Property="Background" Value="Transparent"/>
+                                <Setter TargetName="NormalText" Property="Foreground" Value="{StaticResource Muted}"/>
+                                <Setter TargetName="TestPart" Property="Background" Value="{StaticResource Warn}"/>
+                                <Setter TargetName="TestText" Property="Foreground" Value="#12151D"/>
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Warn}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Fg}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Fg}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Frame" Property="Opacity" Value="0.55"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Progress ====================================================== -->
         <Style TargetType="ProgressBar">
             <Setter Property="Height" Value="4"/>

@@ -19,13 +19,19 @@ public sealed record TesterRelease(int Schema, string ReleaseId, string MergeVer
     string MinLauncherVersion, TesterPackage[] Packages, int CharacterTransferVersion = 0, int PublicExportVersion = 0);
 public sealed record CharacterCreationStatus(string SchemaVersion, string State, string? DraftUid);
 public sealed record AccountDeletionStatus(string SchemaVersion, string State);
+public sealed record PlayerAccess(string? Schema, bool Playtest, string? Tier)
+{
+    /// <summary>A permanent tester code. With the playtest off the server calls every account "team", which says nothing.</summary>
+    public bool IsTeam => Schema?.StartsWith("kp-player-access/", StringComparison.Ordinal) == true && Playtest && Tier == "team";
+}
 public sealed record TesterStatus(bool Tester, string SteamId, SignedRelease? Release);
 public sealed class TesterException(string message) : Exception(message);
 
 public sealed class TesterClient : IDisposable
 {
-    public static string Server => LauncherConfig.HasDevelopmentRoot && RelayDevelopment.SplitServer
-        ? "https://127.0.0.1:11107" : "https://178.104.156.210:11109";
+    public static string Server => LauncherEnvironment.IsTestServer ? LauncherEnvironment.TestServer :
+        LauncherConfig.HasDevelopmentRoot && RelayDevelopment.SplitServer
+        ? "https://127.0.0.1:11107" : LauncherEnvironment.LiveServer;
     internal const string CertificateSha256 = "3630195B7FD5C1E7A60080B367D82DA922288B38E2975C4C81E774A03460E389";
     internal static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static string SessionFile => Path.Combine(LauncherConfig.AppDataDir, "tester-session.dat");
@@ -40,6 +46,7 @@ public sealed class TesterClient : IDisposable
         }) { Timeout = TimeSpan.FromMinutes(10) };
         Session = LoadSession();
     }
+    internal TesterClient(HttpClient testHttp,TesterSession? testSession) {http=testHttp;Session=testSession;}
     internal static bool CertificateMatches(X509Certificate2? certificate) => certificate is not null &&
         CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificate.RawData), Convert.FromHexString(CertificateSha256));
     private static TesterSession? LoadSession()
@@ -116,6 +123,18 @@ public sealed class TesterClient : IDisposable
         return id;
     }
     public Task<TesterStatus> StatusAsync(CancellationToken ct) => SendAsync<TesterStatus>(HttpMethod.Get,"/status",null,ct);
+    /// <summary>Asked only for the server switch: a refusal never signs the player out (/status decides that), and a slow
+    /// answer holds up neither the start nor Play.</summary>
+    public async Task<PlayerAccess> PlayerAccessAsync(CancellationToken ct)
+    {
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(ct);limit.CancelAfter(AccessTimeout);
+        using var request=Request(HttpMethod.Get,"/auth/player/access",null,true,playerControl:true);
+        using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,limit.Token).ConfigureAwait(false);
+        if(!response.IsSuccessStatusCode)throw new TesterException($"The server did not say which code this account has ({(int)response.StatusCode}).");
+        var bytes=await ReadLimitedAsync(response,256*1024,limit.Token).ConfigureAwait(false);
+        return JsonSerializer.Deserialize<PlayerAccess>(bytes,Json) ?? throw new TesterException("The tester server returned an empty response.");
+    }
+    internal static TimeSpan AccessTimeout {get;set;}=TimeSpan.FromSeconds(5);
     public Task<SignedRelease> ExportReleaseAsync(CancellationToken ct) =>
         SendAsync<SignedRelease>(HttpMethod.Get,"/character-export/release",null,ct,authenticate:false);
     public Task<JsonElement> RedeemAsync(string code, CancellationToken ct) => SendAsync<JsonElement>(HttpMethod.Post,"/redeem",new {code},ct);

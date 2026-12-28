@@ -15,7 +15,7 @@ public sealed class LauncherUpdater
 
     public string CurrentVersion =>
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-            .InformationalVersion.Split('+')[0] ?? "0.8.4";
+            .InformationalVersion.Split('+')[0] ?? "0.8.5";
 
     public async Task<LauncherUpdate?> CheckAsync()
     {
@@ -32,6 +32,6 @@ public sealed class LauncherUpdater
         if(!IsInstalledBuild)throw new InvalidOperationException("Install the launcher before applying updates. ");
         var update = (UpdateInfo)candidate.Payload;
         await manager!.DownloadUpdatesAsync(update,progress,cancellationToken).ConfigureAwait(false);
-        manager.ApplyUpdatesAndRestart(update.TargetFullRelease);
+        manager.ApplyUpdatesAndRestart(update.TargetFullRelease,LauncherEnvironment.IsTestServer?["--test-server"]:null);
     }
 }

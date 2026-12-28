@@ -40,6 +40,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IReporter, I
 
         _storageRoot = Config.StorageRoot;
         InitializeTesterCommands();
+        InitializeServerCommands();
         TrySaveConfig();
 
         DownloadCommand = new RelayCommand(() => _ = DownloadAsync(), () => !IsBusy && _steam is not null);
@@ -49,6 +50,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IReporter, I
             SteamAuthorization.Forget();
             _testers.Forget();
             ClearTesterAccess();
+            SetTeam(false);
             _authorization = null;
             return Task.CompletedTask;
         }), () => !IsBusy && HasAuthorization);
@@ -331,6 +333,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IReporter, I
     private Task AuthorizeAsync() => RunGuarded("Authorizing Steam account", async ct =>
     {
         ClearTesterAccess();
+        SetTeam(false);
+        if (IsTestServer) Log_("The test server has its own sign-in. Confirm Steam in your browser.", LogLevel.Info);
         var steamId = await _testers.SignInAsync(this, ct).ConfigureAwait(false);
         var authorization = new SteamAuthorization(steamId, DateTimeOffset.UtcNow);
         authorization.Save();

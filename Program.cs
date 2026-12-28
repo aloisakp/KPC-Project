@@ -14,6 +14,7 @@ public static class Program
             Environment.ExitCode = Core.TesterPackageHost.RunWorker(args);
             return;
         }
+        Core.LauncherEnvironment.SelectAtStart(args);
         VelopackApp.Build().Run();
         SmokeTest = args.Contains("--smoke-test") || Core.LauncherConfig.HasDevelopmentRoot && Environment.GetEnvironmentVariable("KPC_LAUNCHER_SMOKE") == "1";
 

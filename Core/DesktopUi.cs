@@ -4,6 +4,8 @@ namespace KpcLauncher.Core;
 public static class DesktopUi
 {
     public static Action<Action> Post { get; set; } = action => action();
+    /// <summary>Closes the launcher the normal way: settings are saved and its work is ended.</summary>
+    public static Action Exit { get; set; } = () => { };
     public static Func<bool> CheckAccess { get; set; } = () => true;
     public static Func<string, string, Task<string?>> PickFolder { get; set; } = (_, _) => Task.FromResult<string?>(null);
     public static Func<string, string, bool, Task<bool>> Dialog { get; set; } = (_, _, _) => Task.FromResult(false);

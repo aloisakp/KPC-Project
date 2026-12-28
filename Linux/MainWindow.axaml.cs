@@ -15,6 +15,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         AvaloniaXamlLoader.Load(this);
+        if (LauncherEnvironment.IsTestServer) Title = "KPC Launcher — TEST SERVER";
+        DesktopUi.Exit = Close;
         DesktopUi.CheckAccess = () => Dispatcher.UIThread.CheckAccess();
         DesktopUi.Post = action => { if (Dispatcher.UIThread.CheckAccess()) action(); else Dispatcher.UIThread.Post(action); };
         DesktopUi.PickFolder = (title, initial) => OnUi(async () =>

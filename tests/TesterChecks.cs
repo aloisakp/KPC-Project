@@ -10,6 +10,8 @@ internal static class TesterChecks
 {
     public static async Task Run(Action<bool,string> check,string root)
     {
+        await TestServerChecks.Run(check);
+        await ServerSwitchChecks.Run(check,root);
         check(new Uri(TesterClient.Server).Host == "178.104.156.210" && new Uri(TesterClient.Server).Port == 11109,
             "community HTTPS targets the VPS relay");
         var old=new TesterSession("76561198000000001",new string('a',43),"https://178.104.156.210:11006");

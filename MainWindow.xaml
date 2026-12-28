@@ -52,6 +52,20 @@
                                      IsChecked="{Binding IsSettings, Mode=TwoWay}"/>
                     </StackPanel>
 
+                    <!-- Permanent tester codes only, and always on TEST so there is a way back. -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                                HorizontalAlignment="Right" Margin="0,0,20,0"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                Visibility="{Binding CanChooseServer, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="Server" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   Foreground="{StaticResource Faint}" FontSize="12"/>
+                        <CheckBox Style="{StaticResource ServerSwitch}" IsChecked="{Binding IsTestServer, Mode=OneWay}"
+                                  Command="{Binding SwitchServerCommand}"
+                                  AutomationProperties.Name="Play on the test server"
+                                  ToolTip="Switch between the normal and the test server. The launcher restarts. Close the game first."
+                                  ToolTipService.ShowOnDisabled="True"/>
+                    </StackPanel>
+
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
                                 Margin="0,0,10,0">
                         <TextBlock Text="Steam" VerticalAlignment="Center"

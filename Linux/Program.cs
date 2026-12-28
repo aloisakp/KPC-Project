@@ -12,6 +12,7 @@ internal static class Program
     public static int Main(string[] args)
     {
         if (!OperatingSystem.IsLinux()) { Console.Error.WriteLine("This launcher is for Linux. Download the Windows installer instead."); return 1; }
+        LauncherEnvironment.SelectAtStart(args);
         App.SmokeTest = args.Contains("--smoke-test");
         return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().StartWithClassicDesktopLifetime(args);
     }
