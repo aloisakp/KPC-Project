@@ -280,7 +280,6 @@ try
     await PackageDownloadChecks.Run(Check,root);
     await ExportSourceChecks.Run(Check, root, args.Length == 2 && args[0] == "--preview-dir" ? args[1] : null);
     await ExportProcessChecks.Run(Check);
-    await WorkerWaitChecks.Run(Check);
     Console.WriteLine($"All {passed} security checks passed.");
 }
 finally

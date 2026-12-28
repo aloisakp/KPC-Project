@@ -15,12 +15,6 @@ public static class TesterPackageHost
 {
     private const int MaximumPackage = 512*1024*1024;
     public const string PipeVariable = "KPC_MEMORY_PIPE";
-    /// <summary>Names the event a play worker watches for Cancel (the private runtime's WorkerCancel).</summary>
-    public const string CancelVariable = "KPC_WORKER_CANCEL_EVENT";
-    /// <summary>How long a cancelled play worker gets to release its relay world and stop its session's processes.</summary>
-    internal static readonly TimeSpan WorkerCancelGrace = TimeSpan.FromSeconds(8);
-    /// <summary>How long an ended worker's output, and a killed worker's exit, are waited for.</summary>
-    internal static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(2);
     private static string PublicKey()
     {
         using var stream = typeof(TesterPackageHost).Assembly.GetManifestResourceStream("KpcLauncher.tester-signing-public.pem")
@@ -186,12 +180,6 @@ public static class TesterPackageHost
         var start=new ProcessStartInfo(Environment.ProcessPath!) {UseShellExecute=false,CreateNoWindow=true,
             RedirectStandardOutput=true,RedirectStandardError=true};
         start.ArgumentList.Add("--tester-worker");start.Environment[PipeVariable]=pipeName;
-        // Play: Cancel first asks the worker to end its session (its relay world is released, its processes stopped) and
-        // ends it only after a grace. Ended at once, a launch left its world reserved and the account's next Play was
-        // refused (20 Oct 2026). A worker that does not watch the event is ended after the grace, as before.
-        var cancelName=operation=="play"?@"Local\kpc-cancel-"+Guid.NewGuid().ToString("N"):null;
-        using var cancelSignal=cancelName is null?null:new EventWaitHandle(false,EventResetMode.ManualReset,cancelName);
-        if(cancelName is not null)start.Environment[CancelVariable]=cancelName;
 #endif
         using var process=Process.Start(start) ?? throw new TesterException("The private worker could not start.");
 #if LINUX
@@ -204,9 +192,6 @@ public static class TesterPackageHost
 #if LINUX
             // Closing stdin cancels a Linux export inside the worker, which stops its listener first.
             if(accountMatches is not null){try{process.StandardInput.Close();}catch{}return;}
-#endif
-#if !LINUX
-            if(cancelSignal is not null){try{cancelSignal.Set();}catch(ObjectDisposedException){}return;}
 #endif
             try{if(!process.HasExited)process.Kill(entireProcessTree:true);}catch{}
         });
@@ -248,11 +233,7 @@ public static class TesterPackageHost
             if(accountMatches is not null) await WaitForExportAsync(process,Pump(process.StandardOutput),Pump(process.StandardError),ct);
             else
 #endif
-#if LINUX
             await Task.WhenAll(Pump(process.StandardOutput),Pump(process.StandardError),process.WaitForExitAsync(ct));
-#else
-            await WaitForWorkerAsync(process,Pump(process.StandardOutput),Pump(process.StandardError),cancelSignal is not null,ct);
-#endif
             // KPC_CAPTURED follows the file rename, so a later worker failure cannot undo the export.
             if(process.ExitCode!=0 && operation=="export-character" && capturedName is not null)
             {
@@ -272,33 +253,6 @@ public static class TesterPackageHost
         }
         finally {lifetime.Cancel();await server;CryptographicOperations.ZeroMemory(transport);}
     }
-#if !LINUX
-    /// <summary>
-    /// Waits for the worker, then for its output. A process the session started can outlive the worker and keep the
-    /// worker's output pipes open (a game, a host, a hook runner), so once the worker has exited its output gets a short
-    /// grace and no more: waiting on the pipes alone kept the launcher on its last status forever. On Cancel a play
-    /// worker gets <see cref="WorkerCancelGrace"/> to end its own session before it is ended.
-    /// </summary>
-    internal static async Task WaitForWorkerAsync(Process process,Task output,Task errors,bool graceful,CancellationToken ct)
-    {
-        try{await process.WaitForExitAsync(ct);}
-        catch(OperationCanceledException) when(ct.IsCancellationRequested)
-        {
-            if(graceful)
-            {
-                using var grace=new CancellationTokenSource(WorkerCancelGrace);
-                try{await process.WaitForExitAsync(grace.Token);}catch(OperationCanceledException){}
-            }
-            try{if(!process.HasExited)process.Kill(entireProcessTree:true);}catch(Exception ex) when(ex is InvalidOperationException or System.ComponentModel.Win32Exception){}
-            try{await process.WaitForExitAsync(CancellationToken.None).WaitAsync(OutputGrace);}catch(TimeoutException){}
-        }
-        // Both pipes share one short grace: an exited worker's own output is already in them.
-        var streams=Task.WhenAll(output,errors);
-        if(await Task.WhenAny(streams,Task.Delay(OutputGrace))==streams) await streams;
-        else _=streams.ContinueWith(t=>_=t.Exception,TaskContinuationOptions.OnlyOnFaulted);
-        ct.ThrowIfCancellationRequested();
-    }
-#endif
 #if LINUX
     /// <summary>
     /// Wine helpers and a game left open after a failed capture keep stderr open, so stop waiting for it
